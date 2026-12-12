@@ -1,0 +1,56 @@
+# CRM Sales Opportunities Analysis — Power BI Dashboard
+
+An end-to-end Business Intelligence and Sales Pipeline Analytics project built in **Microsoft Power BI**, designed to track deal conversion, closed revenue, open pipeline health, and sales team performance across products and enterprise accounts.
+
+---
+
+## Project Overview
+Sales teams often struggle to separate active pipeline opportunities from closed-lost deals or track performance cleanly across close and engagement timelines. This dashboard transforms raw CRM sales tables into a **star-schema data model** with interactive filtering by time, regional office, product series, and account sector.
+
+### Key Business Questions Answered
+* How much revenue has been won vs. lost, and what is the overall **Win Rate**?
+* What is the total value of active deals currently in **Prospecting** and **Engaging** stages?
+* Which **sales agents, managers, and regional offices** drive the highest conversion and deal values?
+* Which **product series and account sectors** generate the strongest revenue and average deal size?
+
+---
+
+## Dataset Structure
+The dataset consists of four core operational tables plus a reference dictionary:
+* **`sales_pipeline` (Fact Table):** Individual B2B sales opportunities containing `opportunity_id`, `sales_agent`, `product`, `account`, `deal_stage`, `engage_date`, `close_date`, and `close_value`.
+* **`accounts` (Dimension):** Company metadata including `account`, `sector`, `year_established`, `revenue`, `employees`, `office_location`, and `subsidiary_of`.
+* **`products` (Dimension):** Product catalog with `product`, `series`, and `sales_price`.
+* **`sales_teams` (Dimension):** Organizational hierarchy mapping `sales_agent` to `manager` and `regional_office`.
+* **`data_dictionary` (Reference):** Field definitions retained unlinked for documentation reference.
+
+---
+
+## Data Cleaning & Preparation (Power Query)
+Every transformation focused on preserving business meaning rather than blindly altering values:
+* **Preserved Meaningful `null` Values:** Kept `null` values intact in `close_value` and `close_date` for open deals (`Prospecting` and `Engaging`). Replacing `null` with `0` would have falsely counted active pipeline opportunities as lost deals (`0` close value) and distorted revenue averages.
+* **Schema & Data Type Audit:** Verified date types on `engage_date` and `close_date`, currency/numeric types on `close_value` and `sales_price`, and text keys across all join columns to prevent relationship mismatches.
+* **Disabled Default Summarization on Non-Additive Fields:** Turned off automatic summation on identifier and attribute fields (such as `year_established`) so they act strictly as descriptive attributes.
+
+---
+
+## Data Modeling (Star Schema)
+Built a clean **star schema** around `sales_pipeline` to ensure fast DAX evaluation and unambiguous filtering:
+* **Central Fact Table:** `sales_pipeline` (`*` many side of relationships).
+* **Surrounding Dimension Tables:** `accounts`, `products`, `sales_teams`, and `Date` (`1` one side of relationships, single-direction cross-filtering into `sales_pipeline`).
+* **Calculated `Date` Dimension Table:** Created a dedicated DAX `Date` table spanning the full dataset date range (`CALENDAR` + `ADDCOLUMNS`) with `Year`, `Quarter` (`Q1`–`Q4`), `Month`, `Month Number` (used to sort `Month` chronologically), and `Year-Month`, and marked it as the official Date table.
+* **Dual-Date Relationship Handling:** Linked `Date[Date]` (`1`) to `sales_pipeline[close_date]` (`*`) as the active relationship, with an inactive relationship to `sales_pipeline[engage_date]` so engagement-based metrics can be evaluated cleanly via `USERELATIONSHIP` without duplicating slicers.
+
+### DAX `Date` Table Formula
+```dax
+Date = 
+ADDCOLUMNS (
+    CALENDAR (
+        DATE ( YEAR ( MIN ( sales_pipeline[engage_date] ) ), 1, 1 ),
+        DATE ( YEAR ( MAX ( sales_pipeline[engage_date] ) ), 12, 31 )
+    ),
+    "Year", YEAR ( [Date] ),
+    "Quarter", "Q" & QUARTER ( [Date] ),
+    "Month", FORMAT ( [Date], "MMM" ),
+    "Month Number", MONTH ( [Date] ),
+    "Year-Month", FORMAT ( [Date], "YYYY-MM" )
+)
